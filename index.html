@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>كناشة الفوائد</title>
+<style>
+:root{--bg:#faf8f3;--card:#fff;--ink:#222;--muted:#777;--accent:#1f6f50;--line:#e6e1d6}
+@media (prefers-color-scheme:dark){:root{--bg:#161815;--card:#1f221e;--ink:#eee;--muted:#9a9a9a;--accent:#4bb98a;--line:#33382f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI",Tahoma,Arial,sans-serif;line-height:1.7}
+.wrap{max-width:720px;margin:0 auto;padding:16px}
+h1{margin:8px 0 2px;font-size:26px;color:var(--accent)}
+.sub{color:var(--muted);margin:0 0 16px;font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+label{display:block;font-size:13px;color:var(--muted);margin:8px 0 3px}
+input,select,textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+textarea{min-height:90px;resize:vertical}
+.row{display:flex;gap:8px}.row>*{flex:1}
+button{font:inherit;cursor:pointer;border:0;border-radius:8px;padding:10px 16px}
+.primary{background:var(--accent);color:#fff;width:100%;margin-top:12px}
+.ghost{background:transparent;color:var(--muted);border:1px solid var(--line);padding:6px 10px;font-size:13px}
+.tools{display:flex;gap:8px;margin-bottom:12px}.tools input{flex:2}.tools select{flex:1}
+.item .meta{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted);gap:8px}
+.tag{background:var(--accent);color:#fff;border-radius:20px;padding:1px 10px;font-size:12px}
+.item p{margin:8px 0;white-space:pre-wrap}
+.src{font-size:13px;color:var(--muted)}
+.actions{display:flex;gap:6px;margin-top:8px}
+.empty{text-align:center;color:var(--muted);padding:30px 0}
+.foot{display:flex;gap:8px;justify-content:center;margin:20px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>كناشة الفوائد</h1>
+  <p class="sub">اجمع فوائدك وابحث فيها بحسب الموضوع. <span id="count"></span></p>
+
+  <div class="card">
+    <label>الموضوع</label>
+    <div class="row">
+      <select id="topic"></select>
+      <input id="newTopic" placeholder="أو موضوع جديد">
+    </div>
+    <label>الفائدة</label>
+    <textarea id="text" placeholder="اكتب الفائدة هنا"></textarea>
+    <label>المصدر</label>
+    <input id="source" placeholder="اسم الكتاب أو الدرس أو القائل">
+    <button class="primary" id="save">حفظ الفائدة</button>
+  </div>
+
+  <div class="tools">
+    <input id="q" type="search" placeholder="ابحث في الفوائد">
+    <select id="filter"></select>
+  </div>
+
+  <div id="list"></div>
+
+  <div class="foot">
+    <button class="ghost" id="export">تصدير نسخة احتياطية</button>
+    <button class="ghost" id="import">استيراد نسخة</button>
+    <input type="file" id="file" accept="application/json" hidden>
+  </div>
+</div>
+
+<script>
+const KEY = "kunnasha-v1";
+const DEFAULT_TOPICS = ["عقيدة","فقه","تفسير وقرآن","حديث وسيرة","لغة وأدب","تزكية وأخلاق","علم وتعلّم","متفرقات"];
+let db = load();
+let editingId = null;
+
+function load(){
+  try{ const d = JSON.parse(localStorage.getItem(KEY)); if(d && d.items) return d; }catch(e){}
+  return {topics: DEFAULT_TOPICS.slice(), items: []};
+}
+function persist(){ try{ localStorage.setItem(KEY, JSON.stringify(db)); }catch(e){ alert("تعذّر الحفظ في هذا المتصفح"); } }
+const $ = id => document.getElementById(id);
+
+function fillTopics(){
+  const opts = db.topics.map(t => `<option>${esc(t)}</option>`).join("");
+  const cur = $("topic").value, curF = $("filter").value;
+  $("topic").innerHTML = opts;
+  $("filter").innerHTML = `<option value="">كل المواضيع</option>` + opts;
+  if(db.topics.includes(cur)) $("topic").value = cur;
+  if(db.topics.includes(curF)) $("filter").value = curF;
+}
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+function render(){
+  const q = $("q").value.trim(), f = $("filter").value;
+  const rows = db.items.filter(i =>
+    (!f || i.topic === f) &&
+    (!q || (i.text + " " + i.source + " " + i.topic).includes(q))
+  ).sort((a,b) => b.date - a.date);
+  $("count").textContent = db.items.length ? `(${db.items.length} فائدة)` : "";
+  $("list").innerHTML = rows.length ? rows.map(i => `
+    <div class="card item">
+      <div class="meta"><span class="tag">${esc(i.topic)}</span><span>${new Date(i.date).toLocaleDateString("ar")}</span></div>
+      <p>${esc(i.text)}</p>
+      ${i.source ? `<div class="src">المصدر: ${esc(i.source)}</div>` : ""}
+      <div class="actions">
+        <button class="ghost" onclick="edit('${i.id}')">تعديل</button>
+        <button class="ghost" onclick="del('${i.id}')">حذف</button>
+      </div>
+    </div>`).join("") : `<div class="empty">لا توجد فوائد بعد.</div>`;
+}
+
+$("save").onclick = () => {
+  const text = $("text").value.trim();
+  if(!text){ $("text").focus(); return; }
+  let topic = $("newTopic").value.trim() || $("topic").value;
+  if(!db.topics.includes(topic)) db.topics.push(topic);
+  const source = $("source").value.trim();
+  if(editingId){
+    const it = db.items.find(i => i.id === editingId);
+    Object.assign(it, {topic, text, source});
+    editingId = null; $("save").textContent = "حفظ الفائدة";
+  } else {
+    db.items.push({id: Date.now().toString(36)+Math.random().toString(36).slice(2,6), topic, text, source, date: Date.now()});
+  }
+  persist();
+  $("text").value = $("source").value = $("newTopic").value = "";
+  fillTopics(); $("topic").value = topic; render();
+};
+function edit(id){
+  const it = db.items.find(i => i.id === id); if(!it) return;
+  editingId = id; $("topic").value = it.topic; $("text").value = it.text; $("source").value = it.source;
+  $("save").textContent = "حفظ التعديل"; window.scrollTo({top:0,behavior:"smooth"});
+}
+function del(id){
+  if(!confirm("حذف هذه الفائدة؟")) return;
+  db.items = db.items.filter(i => i.id !== id); persist(); render();
+}
+$("q").oninput = render; $("filter").onchange = render;
+
+$("export").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:"application/json"}));
+  a.download = "kunnasha-backup.json"; a.click();
+};
+$("import").onclick = () => $("file").click();
+$("file").onchange = e => {
+  const r = new FileReader();
+  r.onload = () => {
+    try{
+      const d = JSON.parse(r.result);
+      if(!d.items || !d.topics) throw 0;
+      if(!confirm("سيُستبدل ما في الكناشة الآن بالنسخة المستوردة. متابعة؟")) return;
+      db = d; persist(); fillTopics(); render();
+    }catch(err){ alert("ملف غير صالح"); }
+  };
+  r.readAsText(e.target.files[0]);
+};
+
+fillTopics(); render();
+</script>
+</body>
+</html>
