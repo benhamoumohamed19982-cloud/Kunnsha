@@ -1,0 +1,17 @@
+{
+  "name": "كناشة الفوائد",
+  "short_name": "الكناشة",
+  "description": "اجمع فوائدك وابحث فيها بحسب الموضوع",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#faf8f3",
+  "theme_color": "#1f6f50",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
